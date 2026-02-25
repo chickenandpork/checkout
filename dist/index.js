@@ -827,7 +827,7 @@ class GitCommandManager {
             return output.exitCode === 0;
         });
     }
-    fetch(refSpec, options) {
+    fetch(refSpec, options, retryOptions) {
         return __awaiter(this, void 0, void 0, function* () {
             const args = ['-c', 'protocol.version=2', 'fetch'];
             // Always use --no-tags for explicit control over tag fetching
@@ -853,10 +853,10 @@ class GitCommandManager {
             const that = this;
             yield retryHelper.execute(() => __awaiter(this, void 0, void 0, function* () {
                 yield that.execGit(args);
-            }));
+            }), retryOptions.maxAttempts, retryOptions.minSeconds, retryOptions.maxSeconds);
         });
     }
-    getDefaultBranch(repositoryUrl) {
+    getDefaultBranch(repositoryUrl, retryOptions) {
         return __awaiter(this, void 0, void 0, function* () {
             let output;
             yield retryHelper.execute(() => __awaiter(this, void 0, void 0, function* () {
@@ -868,7 +868,7 @@ class GitCommandManager {
                     repositoryUrl,
                     'HEAD'
                 ]);
-            }));
+            }), retryOptions.maxAttempts, retryOptions.minSeconds, retryOptions.maxSeconds);
             if (output) {
                 // Satisfy compiler, will always be set
                 for (let line of output.stdout.trim().split('\n')) {
@@ -908,13 +908,13 @@ class GitCommandManager {
             return !output.stdout.trim().startsWith('refs/heads/');
         });
     }
-    lfsFetch(ref) {
+    lfsFetch(ref, retryOptions) {
         return __awaiter(this, void 0, void 0, function* () {
             const args = ['lfs', 'fetch', 'origin', ref];
             const that = this;
             yield retryHelper.execute(() => __awaiter(this, void 0, void 0, function* () {
                 yield that.execGit(args);
-            }));
+            }), retryOptions.maxAttempts, retryOptions.minSeconds, retryOptions.maxSeconds);
         });
     }
     lfsInstall() {
@@ -1479,7 +1479,7 @@ function getSource(settings) {
                 else if (settings.sshKey) {
                     throw new Error(`Input 'ssh-key' not supported when falling back to download using the GitHub REST API. To create a local Git repository instead, add Git ${gitCommandManager.MinimumGitVersion} or higher to the PATH.`);
                 }
-                yield githubApiHelper.downloadRepository(settings.authToken, settings.repositoryOwner, settings.repositoryName, settings.ref, settings.commit, settings.repositoryPath, settings.githubServerUrl);
+                yield githubApiHelper.downloadRepository(settings.authToken, settings.repositoryOwner, settings.repositoryName, settings.ref, settings.commit, settings.repositoryPath, settings.retryMaxAttempts, settings.retryMinSeconds, settings.retryMaxSeconds, settings.githubServerUrl);
                 return;
             }
             // Save state for POST action
@@ -1509,10 +1509,10 @@ function getSource(settings) {
             if (!settings.ref && !settings.commit) {
                 core.startGroup('Determining the default branch');
                 if (settings.sshKey) {
-                    settings.ref = yield git.getDefaultBranch(repositoryUrl);
+                    settings.ref = yield git.getDefaultBranch(repositoryUrl, { maxAttempts: settings.retryMaxAttempts, minSeconds: settings.retryMinSeconds, maxSeconds: settings.retryMaxSeconds });
                 }
                 else {
-                    settings.ref = yield githubApiHelper.getDefaultBranch(settings.authToken, settings.repositoryOwner, settings.repositoryName, settings.githubServerUrl);
+                    settings.ref = yield githubApiHelper.getDefaultBranch(settings.authToken, settings.repositoryOwner, settings.repositoryName, settings.retryMaxAttempts, settings.retryMinSeconds, settings.retryMaxSeconds, settings.githubServerUrl);
                 }
                 core.endGroup();
             }
@@ -1523,6 +1523,11 @@ function getSource(settings) {
             // Fetch
             core.startGroup('Fetching the repository');
             const fetchOptions = {};
+            const retryOptions = {
+                maxAttempts: settings.retryMaxAttempts,
+                minSeconds: settings.retryMinSeconds,
+                maxSeconds: settings.retryMaxSeconds
+            };
             if (settings.filter) {
                 fetchOptions.filter = settings.filter;
             }
@@ -1532,12 +1537,12 @@ function getSource(settings) {
             if (settings.fetchDepth <= 0) {
                 // Fetch all branches and tags
                 let refSpec = refHelper.getRefSpecForAllHistory(settings.ref, settings.commit);
-                yield git.fetch(refSpec, fetchOptions);
+                yield git.fetch(refSpec, fetchOptions, retryOptions);
                 // When all history is fetched, the ref we're interested in may have moved to a different
                 // commit (push or force push). If so, fetch again with a targeted refspec.
                 if (!(yield refHelper.testRef(git, settings.ref, settings.commit))) {
                     refSpec = refHelper.getRefSpec(settings.ref, settings.commit);
-                    yield git.fetch(refSpec, fetchOptions);
+                    yield git.fetch(refSpec, fetchOptions, retryOptions);
                     // Verify the ref now matches. For branches, the targeted fetch above brings
                     // in the specific commit. For tags (fetched by ref), this will fail if
                     // the tag was moved after the workflow was triggered.
@@ -1550,7 +1555,7 @@ function getSource(settings) {
             else {
                 fetchOptions.fetchDepth = settings.fetchDepth;
                 const refSpec = refHelper.getRefSpec(settings.ref, settings.commit, settings.fetchTags);
-                yield git.fetch(refSpec, fetchOptions);
+                yield git.fetch(refSpec, fetchOptions, retryOptions);
                 // For tags, verify the ref still points to the expected commit.
                 // Tags are fetched by ref (not commit), so if a tag was moved after the
                 // workflow was triggered, we would silently check out the wrong commit.
@@ -1570,7 +1575,7 @@ function getSource(settings) {
             // For sparse checkouts, let `checkout` fetch the needed objects lazily.
             if (settings.lfs && !settings.sparseCheckout) {
                 core.startGroup('Fetching LFS objects');
-                yield git.lfsFetch(checkoutInfo.startPoint || checkoutInfo.ref);
+                yield git.lfsFetch(checkoutInfo.startPoint || checkoutInfo.ref, { maxAttempts: settings.retryMaxAttempts, minSeconds: settings.retryMinSeconds, maxSeconds: settings.retryMaxSeconds });
                 core.endGroup();
             }
             // Sparse checkout
@@ -1821,18 +1826,18 @@ const toolCache = __importStar(__nccwpck_require__(7784));
 const uuid_1 = __nccwpck_require__(5840);
 const url_helper_1 = __nccwpck_require__(9437);
 const IS_WINDOWS = process.platform === 'win32';
-function downloadRepository(authToken, owner, repo, ref, commit, repositoryPath, baseUrl) {
+function downloadRepository(authToken, owner, repo, ref, commit, repositoryPath, retryMaxAttempts, retryMinSeconds, retryMaxSeconds, baseUrl) {
     return __awaiter(this, void 0, void 0, function* () {
         // Determine the default branch
         if (!ref && !commit) {
             core.info('Determining the default branch');
-            ref = yield getDefaultBranch(authToken, owner, repo, baseUrl);
+            ref = yield getDefaultBranch(authToken, owner, repo, retryMaxAttempts, retryMinSeconds, retryMaxSeconds, baseUrl);
         }
         // Download the archive
         let archiveData = yield retryHelper.execute(() => __awaiter(this, void 0, void 0, function* () {
             core.info('Downloading the archive');
             return yield downloadArchive(authToken, owner, repo, ref, commit, baseUrl);
-        }));
+        }), retryMaxAttempts, retryMinSeconds, retryMaxSeconds);
         // Write archive to disk
         core.info('Writing archive to disk');
         const uniqueId = (0, uuid_1.v4)();
@@ -1876,7 +1881,7 @@ function downloadRepository(authToken, owner, repo, ref, commit, repositoryPath,
 /**
  * Looks up the default branch name
  */
-function getDefaultBranch(authToken, owner, repo, baseUrl) {
+function getDefaultBranch(authToken, owner, repo, retryMaxAttempts, retryMinSeconds, retryMaxSeconds, baseUrl) {
     return __awaiter(this, void 0, void 0, function* () {
         return yield retryHelper.execute(() => __awaiter(this, void 0, void 0, function* () {
             core.info('Retrieving the default branch name');
@@ -1908,7 +1913,7 @@ function getDefaultBranch(authToken, owner, repo, baseUrl) {
                 result = `refs/heads/${result}`;
             }
             return result;
-        }));
+        }), retryMaxAttempts, retryMinSeconds, retryMaxSeconds);
     });
 }
 function downloadArchive(authToken, owner, repo, ref, commit, baseUrl) {
@@ -2095,6 +2100,27 @@ function getInputs() {
         // Determine the GitHub URL that the repository is being hosted from
         result.githubServerUrl = core.getInput('github-server-url');
         core.debug(`GitHub Host URL = ${result.githubServerUrl}`);
+        // Retry Max Attempts
+        result.retryMaxAttempts = Math.floor(Number(core.getInput('retry-max-attempts') || '3'));
+        if (isNaN(result.retryMaxAttempts) || result.retryMaxAttempts < 0) {
+            result.retryMaxAttempts = 3;
+        }
+        core.debug(`Retry maxAttempts = ${result.retryMaxAttempts}`);
+        // Retry Min Seconds
+        result.retryMinSeconds = Math.floor(Number(core.getInput('retry-min-seconds') || '10'));
+        if (isNaN(result.retryMinSeconds) || result.retryMinSeconds < 0) {
+            result.retryMinSeconds = 10;
+        }
+        core.debug(`Retry minSeconds = ${result.retryMinSeconds}`);
+        // Retry Max Seconds
+        result.retryMaxSeconds = Math.floor(Number(core.getInput('retry-max-seconds') || '20'));
+        if (isNaN(result.retryMaxSeconds) || result.retryMaxSeconds < 0) {
+            result.retryMaxSeconds = 20;
+        }
+        if (result.retryMaxSeconds < result.retryMinSeconds) {
+            result.retryMaxSeconds = result.retryMinSeconds;
+        }
+        core.debug(`Retry maxSeconds = ${result.retryMaxSeconds}`);
         return result;
     });
 }
@@ -2587,9 +2613,13 @@ class RetryHelper {
     }
 }
 exports.RetryHelper = RetryHelper;
-function execute(action) {
-    return __awaiter(this, void 0, void 0, function* () {
-        const retryHelper = new RetryHelper();
+// Callsites can opt to define values positionally, or leave undefined to allow the default to be
+// used.  In the invocation from git commands, the settings.retry* always have a value (either
+// user-defined or the parameter's default in the action definition) so the default here won't be
+// used: it would only be used in an invocation outside of the git commands.
+function execute(action_1) {
+    return __awaiter(this, arguments, void 0, function* (action, maxAttempts = defaultMaxAttempts, minSeconds = defaultMinSeconds, maxSeconds = defaultMaxSeconds) {
+        const retryHelper = new RetryHelper(maxAttempts, minSeconds, maxSeconds);
         return yield retryHelper.execute(action);
     });
 }

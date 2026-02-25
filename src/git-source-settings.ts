@@ -127,10 +127,10 @@ export interface IGitSourceSettings {
   /**
    * The retry-min-seconds parameter is RetryHelper.minSeconds carried here
    */
-  minSeconds: number
+  retryMinSeconds: number
 
   /**
    * The retry-max-seconds parameter is RetryHelper.maxSeconds carried here
    */
-  maxSeconds: number
+  retryMaxSeconds: number
 }

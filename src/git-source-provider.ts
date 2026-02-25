@@ -97,6 +97,9 @@ export async function getSource(settings: IGitSourceSettings): Promise<void> {
         settings.ref,
         settings.commit,
         settings.repositoryPath,
+        settings.retryMaxAttempts,
+        settings.retryMinSeconds,
+        settings.retryMaxSeconds,
         settings.githubServerUrl
       )
       return
@@ -137,12 +140,19 @@ export async function getSource(settings: IGitSourceSettings): Promise<void> {
     if (!settings.ref && !settings.commit) {
       core.startGroup('Determining the default branch')
       if (settings.sshKey) {
-        settings.ref = await git.getDefaultBranch(repositoryUrl)
+        settings.ref = await git.getDefaultBranch(repositoryUrl, {
+          maxAttempts: settings.retryMaxAttempts,
+          minSeconds: settings.retryMinSeconds,
+          maxSeconds: settings.retryMaxSeconds
+        })
       } else {
         settings.ref = await githubApiHelper.getDefaultBranch(
           settings.authToken,
           settings.repositoryOwner,
           settings.repositoryName,
+          settings.retryMaxAttempts,
+          settings.retryMinSeconds,
+          settings.retryMaxSeconds,
           settings.githubServerUrl
         )
       }
@@ -162,6 +172,16 @@ export async function getSource(settings: IGitSourceSettings): Promise<void> {
       showProgress?: boolean
     } = {}
 
+    const retryOptions: {
+      maxAttempts?: number
+      minSeconds?: number
+      maxSeconds?: number
+    } = {
+      maxAttempts: settings.retryMaxAttempts,
+      minSeconds: settings.retryMinSeconds,
+      maxSeconds: settings.retryMaxSeconds
+    }
+
     if (settings.filter) {
       fetchOptions.filter = settings.filter
     } else if (settings.sparseCheckout) {
@@ -174,13 +194,13 @@ export async function getSource(settings: IGitSourceSettings): Promise<void> {
         settings.ref,
         settings.commit
       )
-      await git.fetch(refSpec, fetchOptions)
+      await git.fetch(refSpec, fetchOptions, retryOptions)
 
       // When all history is fetched, the ref we're interested in may have moved to a different
       // commit (push or force push). If so, fetch again with a targeted refspec.
       if (!(await refHelper.testRef(git, settings.ref, settings.commit))) {
         refSpec = refHelper.getRefSpec(settings.ref, settings.commit)
-        await git.fetch(refSpec, fetchOptions)
+        await git.fetch(refSpec, fetchOptions, retryOptions)
 
         // Verify the ref now matches. For branches, the targeted fetch above brings
         // in the specific commit. For tags (fetched by ref), this will fail if
@@ -199,7 +219,7 @@ export async function getSource(settings: IGitSourceSettings): Promise<void> {
         settings.commit,
         settings.fetchTags
       )
-      await git.fetch(refSpec, fetchOptions)
+      await git.fetch(refSpec, fetchOptions, retryOptions)
 
       // For tags, verify the ref still points to the expected commit.
       // Tags are fetched by ref (not commit), so if a tag was moved after the
@@ -228,7 +248,11 @@ export async function getSource(settings: IGitSourceSettings): Promise<void> {
     // For sparse checkouts, let `checkout` fetch the needed objects lazily.
     if (settings.lfs && !settings.sparseCheckout) {
       core.startGroup('Fetching LFS objects')
-      await git.lfsFetch(checkoutInfo.startPoint || checkoutInfo.ref)
+      await git.lfsFetch(checkoutInfo.startPoint || checkoutInfo.ref, {
+        maxAttempts: settings.retryMaxAttempts,
+        minSeconds: settings.retryMinSeconds,
+        maxSeconds: settings.retryMaxSeconds
+      })
       core.endGroup()
     }
 

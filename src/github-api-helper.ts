@@ -18,22 +18,34 @@ export async function downloadRepository(
   ref: string,
   commit: string,
   repositoryPath: string,
+  retryMaxAttempts: number,
+  retryMinSeconds: number,
+  retryMaxSeconds: number,
   baseUrl?: string
 ): Promise<void> {
   // Determine the default branch
   if (!ref && !commit) {
     core.info('Determining the default branch')
-    ref = await getDefaultBranch(authToken, owner, repo, baseUrl)
+    ref = await getDefaultBranch(
+      authToken,
+      owner,
+      repo,
+      retryMaxAttempts,
+      retryMinSeconds,
+      retryMaxSeconds,
+      baseUrl
+    )
   }
 
   // Download the archive
-  let archiveData = await retryHelper.execute(async () => {
-    core.info('Downloading the archive')
-    return await downloadArchive(authToken, owner, repo, ref, commit, baseUrl)
-  },
-    settings.retryMaxAttempts,
-    settings.retryMinSeconds,
-    settings.retryMaxSeconds
+  let archiveData = await retryHelper.execute(
+    async () => {
+      core.info('Downloading the archive')
+      return await downloadArchive(authToken, owner, repo, ref, commit, baseUrl)
+    },
+    retryMaxAttempts,
+    retryMinSeconds,
+    retryMaxSeconds
   )
 
   // Write archive to disk
@@ -87,46 +99,50 @@ export async function getDefaultBranch(
   authToken: string,
   owner: string,
   repo: string,
+  retryMaxAttempts: number,
+  retryMinSeconds: number,
+  retryMaxSeconds: number,
   baseUrl?: string
 ): Promise<string> {
-  return await retryHelper.execute(async () => {
-    core.info('Retrieving the default branch name')
-    const octokit = github.getOctokit(authToken, {
-      baseUrl: getServerApiUrl(baseUrl)
-    })
-    let result: string
-    try {
-      // Get the default branch from the repo info
-      const response = await octokit.rest.repos.get({owner, repo})
-      result = response.data.default_branch
-      assert.ok(result, 'default_branch cannot be empty')
-    } catch (err) {
-      // Handle .wiki repo
-      if (
-        (err as any)?.status === 404 &&
-        repo.toUpperCase().endsWith('.WIKI')
-      ) {
-        result = 'master'
+  return await retryHelper.execute(
+    async () => {
+      core.info('Retrieving the default branch name')
+      const octokit = github.getOctokit(authToken, {
+        baseUrl: getServerApiUrl(baseUrl)
+      })
+      let result: string
+      try {
+        // Get the default branch from the repo info
+        const response = await octokit.rest.repos.get({owner, repo})
+        result = response.data.default_branch
+        assert.ok(result, 'default_branch cannot be empty')
+      } catch (err) {
+        // Handle .wiki repo
+        if (
+          (err as any)?.status === 404 &&
+          repo.toUpperCase().endsWith('.WIKI')
+        ) {
+          result = 'master'
+        }
+        // Otherwise error
+        else {
+          throw err
+        }
       }
-      // Otherwise error
-      else {
-        throw err
+
+      // Print the default branch
+      core.info(`Default branch '${result}'`)
+
+      // Prefix with 'refs/heads'
+      if (!result.startsWith('refs/')) {
+        result = `refs/heads/${result}`
       }
-    }
 
-    // Print the default branch
-    core.info(`Default branch '${result}'`)
-
-    // Prefix with 'refs/heads'
-    if (!result.startsWith('refs/')) {
-      result = `refs/heads/${result}`
-    }
-
-    return result
-  },
-    settings.retryMaxAttempts,
-    settings.retryMinSeconds,
-    settings.retryMaxSeconds
+      return result
+    },
+    retryMaxAttempts,
+    retryMinSeconds,
+    retryMaxSeconds
   )
 }
 

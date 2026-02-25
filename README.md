@@ -161,21 +161,17 @@ Please refer to the [release page](https://github.com/actions/checkout/releases/
     # https://my-ghes-server.example.com
     github-server-url: ''
 
-    # The maximum number of retry attempts for a git operation.  The default is based on
-    # the pre-existing default setting hidden inside the existing RetryHandler to avoid
-    # changing existing behavior.
+    # Maximum number of retries for this git operation.
     # Default: 3
     retry-max-attempts: ''
 
-    # The minimum interval between retry attempts, in seconds.  Similar to
-    # retry-max-attempts, this default is based on the pre-existing RetryHandler defaults
+    # Minimum delay between retries (seconds).
     # Default: 10
-    retry-min-seconds: ``
+    retry-min-seconds: ''
 
-    # The maximum interval between retry attempts, in seconds.  Similar to
-    # retry-max-attempts, this default is based on the pre-existing RetryHandler defaults
+    # Maximum delay between retries (seconds).
     # Default: 20
-    retry-max-seconds: ``
+    retry-max-seconds: ''
 ```
 <!-- end usage -->
 

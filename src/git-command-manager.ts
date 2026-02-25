@@ -38,14 +38,33 @@ export interface IGitCommandManager {
       filter?: string
       fetchDepth?: number
       showProgress?: boolean
+    },
+    retryOptions: {
+      maxAttempts?: number
+      minSeconds?: number
+      maxSeconds?: number
     }
   ): Promise<void>
-  getDefaultBranch(repositoryUrl: string): Promise<string>
+  getDefaultBranch(
+    repositoryUrl: string,
+    retryOptions: {
+      maxAttempts?: number
+      minSeconds?: number
+      maxSeconds?: number
+    }
+  ): Promise<string>
   getSubmoduleConfigPaths(recursive: boolean): Promise<string[]>
   getWorkingDirectory(): string
   init(): Promise<void>
   isDetached(): Promise<boolean>
-  lfsFetch(ref: string): Promise<void>
+  lfsFetch(
+    ref: string,
+    retryOptions: {
+      maxAttempts?: number
+      minSeconds?: number
+      maxSeconds?: number
+    }
+  ): Promise<void>
   lfsInstall(): Promise<void>
   log1(format?: string): Promise<string>
   remoteAdd(remoteName: string, remoteUrl: string): Promise<void>
@@ -280,6 +299,11 @@ class GitCommandManager {
       filter?: string
       fetchDepth?: number
       showProgress?: boolean
+    },
+    retryOptions: {
+      maxAttempts?: number
+      minSeconds?: number
+      maxSeconds?: number
     }
   ): Promise<void> {
     const args = ['-c', 'protocol.version=2', 'fetch']
@@ -312,31 +336,40 @@ class GitCommandManager {
     }
 
     const that = this
-    await retryHelper.execute(async () => {
-      await that.execGit(args)
-    },
-    settings.retryMaxAttempts,
-    settings.retryMinSeconds,
-    settings.retryMaxSeconds
-  )
+    await retryHelper.execute(
+      async () => {
+        await that.execGit(args)
+      },
+      retryOptions.maxAttempts,
+      retryOptions.minSeconds,
+      retryOptions.maxSeconds
+    )
   }
 
-  async getDefaultBranch(repositoryUrl: string): Promise<string> {
+  async getDefaultBranch(
+    repositoryUrl: string,
+    retryOptions: {
+      maxAttempts?: number
+      minSeconds?: number
+      maxSeconds?: number
+    }
+  ): Promise<string> {
     let output: GitOutput | undefined
-    await retryHelper.execute(async () => {
-      output = await this.execGit([
-        'ls-remote',
-        '--quiet',
-        '--exit-code',
-        '--symref',
-        repositoryUrl,
-        'HEAD'
-      ])
-    },
-    settings.retryMaxAttempts,
-    settings.retryMinSeconds,
-    settings.retryMaxSeconds
-  )
+    await retryHelper.execute(
+      async () => {
+        output = await this.execGit([
+          'ls-remote',
+          '--quiet',
+          '--exit-code',
+          '--symref',
+          repositoryUrl,
+          'HEAD'
+        ])
+      },
+      retryOptions.maxAttempts,
+      retryOptions.minSeconds,
+      retryOptions.maxSeconds
+    )
 
     if (output) {
       // Satisfy compiler, will always be set
@@ -385,17 +418,25 @@ class GitCommandManager {
     return !output.stdout.trim().startsWith('refs/heads/')
   }
 
-  async lfsFetch(ref: string): Promise<void> {
+  async lfsFetch(
+    ref: string,
+    retryOptions: {
+      maxAttempts?: number
+      minSeconds?: number
+      maxSeconds?: number
+    }
+  ): Promise<void> {
     const args = ['lfs', 'fetch', 'origin', ref]
 
     const that = this
-    await retryHelper.execute(async () => {
-      await that.execGit(args)
-    },
-    settings.retryMaxAttempts,
-    settings.retryMinSeconds,
-    settings.retryMaxSeconds
-  )
+    await retryHelper.execute(
+      async () => {
+        await that.execGit(args)
+      },
+      retryOptions.maxAttempts,
+      retryOptions.minSeconds,
+      retryOptions.maxSeconds
+    )
   }
 
   async lfsInstall(): Promise<void> {
