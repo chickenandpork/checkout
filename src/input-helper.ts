@@ -161,5 +161,29 @@ export async function getInputs(): Promise<IGitSourceSettings> {
   result.githubServerUrl = core.getInput('github-server-url')
   core.debug(`GitHub Host URL = ${result.githubServerUrl}`)
 
+  // Retry Max Attempts
+  result.retryMaxAttempts = Math.floor(Number(core.getInput('retry-max-attempts') || '3'))
+  if (isNaN(result.retryMaxAttempts) || result.retryMaxAttempts < 0) {
+    result.retryMaxAttempts = 3
+  }
+  core.debug(`Retry maxAttempts = ${result.retryMaxAttempts}`)
+
+  // Retry Min Seconds
+  result.retryMinSeconds = Math.floor(Number(core.getInput('retry-min-seconds') || '10'))
+  if (isNaN(result.retryMinSeconds) || result.retryMinSeconds < 0) {
+    result.retryMinSeconds = 10
+  }
+  core.debug(`Retry minSeconds = ${result.retryMinSeconds}`)
+
+  // Retry Max Seconds
+  result.retryMaxSeconds = Math.floor(Number(core.getInput('retry-max-seconds') || '20'))
+  if (isNaN(result.retryMaxSeconds) || result.retryMaxSeconds < 0) {
+    result.retryMaxSeconds = 20
+  }
+  if (result.retryMaxSeconds < result.retryMinSeconds) {
+    result.retryMaxSeconds = result.retryMinSeconds
+  }
+  core.debug(`Retry maxSeconds = ${result.retryMaxSeconds}`)
+
   return result
 }

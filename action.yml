@@ -98,6 +98,18 @@ inputs:
   github-server-url:
     description: The base URL for the GitHub instance that you are trying to clone from, will use environment defaults to fetch from the same instance that the workflow is running from unless specified. Example URLs are https://github.com or https://my-ghes-server.example.com
     required: false
+  retry-max-attempts:
+    description: 'Maximum number of retries for this git operation.'
+    required: false
+    default: 3  # retry defaults based on current defaults inside RetryHandler near constructor
+  retry-min-seconds:
+    description: 'Minimum delay between retries (seconds).'
+    required: false
+    default: 10
+  retry-max-seconds:
+    description: 'Maximum delay between retries (seconds).'
+    required: false
+    default: 20
 outputs:
   ref:
     description: 'The branch, tag or SHA that was checked out'

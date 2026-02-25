@@ -118,4 +118,19 @@ export interface IGitSourceSettings {
    * User override on the GitHub Server/Host URL that hosts the repository to be cloned
    */
   githubServerUrl: string | undefined
+
+  /**
+   * The retry-max-attempts parameter is RetryHelper.maxAttempts carried here
+   */
+  retryMaxAttempts: number
+
+  /**
+   * The retry-min-seconds parameter is RetryHelper.minSeconds carried here
+   */
+  minSeconds: number
+
+  /**
+   * The retry-max-seconds parameter is RetryHelper.maxSeconds carried here
+   */
+  maxSeconds: number
 }

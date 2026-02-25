@@ -55,7 +55,16 @@ export class RetryHelper {
   }
 }
 
-export async function execute<T>(action: () => Promise<T>): Promise<T> {
-  const retryHelper = new RetryHelper()
+// Callsites can opt to define values positionally, or leave undefined to allow the default to be
+// used.  In the invocation from git commands, the settings.retry* always have a value (either
+// user-defined or the parameter's default in the action definition) so the default here won't be
+// used: it would only be used in an invocation outside of the git commands.
+export async function execute<T>(
+  action: () => Promise<T>,
+  maxAttempts: number = defaultMaxAttempts,
+  minSeconds: number = defaultMinSeconds,
+  maxSeconds: number = defaultMaxSeconds
+): Promise<T> {
+  const retryHelper = new RetryHelper(maxAttempts, minSeconds, maxSeconds)
   return await retryHelper.execute(action)
 }

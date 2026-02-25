@@ -30,7 +30,11 @@ export async function downloadRepository(
   let archiveData = await retryHelper.execute(async () => {
     core.info('Downloading the archive')
     return await downloadArchive(authToken, owner, repo, ref, commit, baseUrl)
-  })
+  },
+    settings.retryMaxAttempts,
+    settings.retryMinSeconds,
+    settings.retryMaxSeconds
+  )
 
   // Write archive to disk
   core.info('Writing archive to disk')
@@ -119,7 +123,11 @@ export async function getDefaultBranch(
     }
 
     return result
-  })
+  },
+    settings.retryMaxAttempts,
+    settings.retryMinSeconds,
+    settings.retryMaxSeconds
+  )
 }
 
 async function downloadArchive(

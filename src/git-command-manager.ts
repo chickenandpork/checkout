@@ -314,7 +314,11 @@ class GitCommandManager {
     const that = this
     await retryHelper.execute(async () => {
       await that.execGit(args)
-    })
+    },
+    settings.retryMaxAttempts,
+    settings.retryMinSeconds,
+    settings.retryMaxSeconds
+  )
   }
 
   async getDefaultBranch(repositoryUrl: string): Promise<string> {
@@ -328,7 +332,11 @@ class GitCommandManager {
         repositoryUrl,
         'HEAD'
       ])
-    })
+    },
+    settings.retryMaxAttempts,
+    settings.retryMinSeconds,
+    settings.retryMaxSeconds
+  )
 
     if (output) {
       // Satisfy compiler, will always be set
@@ -383,7 +391,11 @@ class GitCommandManager {
     const that = this
     await retryHelper.execute(async () => {
       await that.execGit(args)
-    })
+    },
+    settings.retryMaxAttempts,
+    settings.retryMinSeconds,
+    settings.retryMaxSeconds
+  )
   }
 
   async lfsInstall(): Promise<void> {
